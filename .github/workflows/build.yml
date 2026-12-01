@@ -52,7 +52,6 @@ jobs:
         run: |
           mkdir -p openwrt/files/etc/uci-defaults
 
-          # --- 1. Wi-Fi: включить радио, без пароля ---
           cat << 'EOF' > openwrt/files/etc/uci-defaults/99-custom-wifi
           #!/bin/sh
           uci set wireless.radio0.disabled=0
@@ -63,36 +62,29 @@ jobs:
           exit 0
           EOF
 
-          # --- 2. LAN IP 192.168.10.1 (во избежание конфликта с upstream 192.168.1.1) ---
           cat << 'EOF' > openwrt/files/etc/uci-defaults/99-custom-lan
           #!/bin/sh
           uci set network.lan.ipaddr='192.168.10.1'
           uci set network.lan.netmask='255.255.255.0'
           uci commit network
 
-          # Диапазон DHCP под новую подсеть (192.168.10.100 – 192.168.10.249)
           uci set dhcp.lan.start='100'
           uci set dhcp.lan.limit='150'
           uci commit dhcp
           exit 0
           EOF
 
-          # --- 3. PassWall2: фиксы fw4, отключение ipset, проброс портов ---
-          # DNS на WAN НЕ трогаем (peerdns='1' по умолчанию — провайдер выдаёт свой)
           cat << 'EOF' > openwrt/files/etc/uci-defaults/99-fix-passwall-fw4
           #!/bin/sh
 
-          # (A) Удаляем legacy-секции passwall из firewall (ломают fw4)
           uci delete firewall.passwall2 2>/dev/null
           uci delete firewall.passwall2_server 2>/dev/null
           uci commit firewall 2>/dev/null
 
-          # (B) Переключаем DNS-интеграцию PassWall2 с ipset на nftset
           uci set passwall2.@global[0].write_ipset_direct='0' 2>/dev/null
           uci set passwall2.@global[0].write_nftset_direct='1' 2>/dev/null
           uci commit passwall2 2>/dev/null
 
-          # (C) Прозрачный прокси: все порты TCP/UDP без исключений
           uci set passwall2.@global_forwarding[0].tcp_no_redir_ports='disable'
           uci set passwall2.@global_forwarding[0].udp_no_redir_ports='disable'
           uci set passwall2.@global_forwarding[0].tcp_redir_ports='1:65535'
@@ -115,37 +107,31 @@ jobs:
           CONFIG_TARGET_ramips_mt7621_DEVICE_xiaomi_mi-router-3g=y
           CONFIG_TARGET_ROOTFS_PARTSIZE=512
 
-          # LuCI (английский встроен, китайские пакеты отключены)
           CONFIG_PACKAGE_luci=y
           CONFIG_PACKAGE_uhttpd=y
           # CONFIG_PACKAGE_luci-i18n-base-zh-cn is not set
           # CONFIG_PACKAGE_luci-i18n-base-zh-tw is not set
           # CONFIG_PACKAGE_luci-app-passwall2-i18n-zh-cn is not set
 
-          # Замена dnsmasq на dnsmasq-full
           CONFIG_PACKAGE_dnsmasq=n
           CONFIG_PACKAGE_dnsmasq-full=y
 
-          # PassWall2 — только Xray, sing-box исключён
           CONFIG_PACKAGE_luci-app-passwall2=y
           CONFIG_PACKAGE_luci-app-passwall2_INCLUDE_SingBox=n
           CONFIG_PACKAGE_luci-app-passwall2_INCLUDE_Xray=y
           CONFIG_PACKAGE_sing-box=n
           CONFIG_PACKAGE_xray-core=y
 
-          # Модули ядра для nftables/TPROXY (fw4)
           CONFIG_PACKAGE_kmod-nft-socket=y
           CONFIG_PACKAGE_kmod-nft-tproxy=y
           CONFIG_PACKAGE_kmod-nft-nat=y
           CONFIG_PACKAGE_kmod-tun=y
 
-          # Зависимости PassWall2
           CONFIG_PACKAGE_chinadns-ng=y
           CONFIG_PACKAGE_geoview=y
           CONFIG_PACKAGE_v2ray-geoip=y
           CONFIG_PACKAGE_v2ray-geosite=y
 
-          # Утилиты
           CONFIG_PACKAGE_openssh-sftp-server=y
           CONFIG_PACKAGE_curl=y
           CONFIG_PACKAGE_nano=y
@@ -179,13 +165,13 @@ jobs:
             echo "OK: sing-box is not enabled"
           fi
           echo "=== Checking no forced WAN DNS ==="
-          if grep -rq "network.wan.dns" openwrt/files/etc/uci-defaults/ ; then
+          if grep -rq "network.wan.dns" files/etc/uci-defaults/ ; then
             echo "ERROR: forced WAN DNS found!"; exit 1
           else
             echo "OK: no forced WAN DNS"
           fi
           echo "=== Checking LAN IP change is present ==="
-          if grep -q "192.168.10.1" openwrt/files/etc/uci-defaults/99-custom-lan; then
+          if grep -q "192.168.10.1" files/etc/uci-defaults/99-custom-lan; then
             echo "OK: LAN IP set to 192.168.10.1"
           else
             echo "ERROR: LAN IP change missing!"; exit 1
