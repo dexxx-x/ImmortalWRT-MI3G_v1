@@ -48,7 +48,7 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
-      - name: Add uci-defaults (Wi-Fi + LAN + PassWall2 fixes)
+      - name: Add uci-defaults (Wi-Fi + LAN + WAN DNS + PassWall2 fixes)
         run: |
           mkdir -p openwrt/files/etc/uci-defaults
 
@@ -74,6 +74,14 @@ jobs:
           exit 0
           EOF
 
+          cat << 'EOF' > openwrt/files/etc/uci-defaults/99-custom-dns
+          #!/bin/sh
+          uci set network.wan.peerdns='0'
+          uci set network.wan.dns='8.8.8.8'
+          uci commit network
+          exit 0
+          EOF
+
           cat << 'EOF' > openwrt/files/etc/uci-defaults/99-fix-passwall-fw4
           #!/bin/sh
 
@@ -96,9 +104,10 @@ jobs:
 
           chmod +x openwrt/files/etc/uci-defaults/99-custom-wifi
           chmod +x openwrt/files/etc/uci-defaults/99-custom-lan
+          chmod +x openwrt/files/etc/uci-defaults/99-custom-dns
           chmod +x openwrt/files/etc/uci-defaults/99-fix-passwall-fw4
 
-      - name: Generate .config (25.12, EN only, no forced DNS)
+      - name: Generate .config (25.12, EN only, custom version)
         run: |
           cd openwrt
           cat << 'EOF' > .config
@@ -107,31 +116,45 @@ jobs:
           CONFIG_TARGET_ramips_mt7621_DEVICE_xiaomi_mi-router-3g=y
           CONFIG_TARGET_ROOTFS_PARTSIZE=512
 
+          # Кастомная версия (убирает SNAPSHOT)
+          CONFIG_VERSIONOPT=y
+          CONFIG_VERSION_NUMBER="25.12.0-custom"
+          CONFIG_VERSION_DIST="ImmortalWrt"
+
+          # LuCI — только английский, китайская локализация отключена
           CONFIG_PACKAGE_luci=y
           CONFIG_PACKAGE_uhttpd=y
           # CONFIG_PACKAGE_luci-i18n-base-zh-cn is not set
           # CONFIG_PACKAGE_luci-i18n-base-zh-tw is not set
           # CONFIG_PACKAGE_luci-app-passwall2-i18n-zh-cn is not set
 
+          # Отключаем китайский пакет default-settings-chn
+          # CONFIG_PACKAGE_default-settings-chn is not set
+
+          # Замена dnsmasq на dnsmasq-full
           CONFIG_PACKAGE_dnsmasq=n
           CONFIG_PACKAGE_dnsmasq-full=y
 
+          # PassWall2 — только Xray, sing-box исключён
           CONFIG_PACKAGE_luci-app-passwall2=y
           CONFIG_PACKAGE_luci-app-passwall2_INCLUDE_SingBox=n
           CONFIG_PACKAGE_luci-app-passwall2_INCLUDE_Xray=y
           CONFIG_PACKAGE_sing-box=n
           CONFIG_PACKAGE_xray-core=y
 
+          # Модули ядра для nftables/TPROXY (fw4)
           CONFIG_PACKAGE_kmod-nft-socket=y
           CONFIG_PACKAGE_kmod-nft-tproxy=y
           CONFIG_PACKAGE_kmod-nft-nat=y
           CONFIG_PACKAGE_kmod-tun=y
 
+          # Зависимости PassWall2
           CONFIG_PACKAGE_chinadns-ng=y
           CONFIG_PACKAGE_geoview=y
           CONFIG_PACKAGE_v2ray-geoip=y
           CONFIG_PACKAGE_v2ray-geosite=y
 
+          # Утилиты
           CONFIG_PACKAGE_openssh-sftp-server=y
           CONFIG_PACKAGE_curl=y
           CONFIG_PACKAGE_nano=y
@@ -140,9 +163,14 @@ jobs:
           EOF
           make defconfig
 
-      - name: Verify critical options & sing-box disabled
+      - name: Verify critical options & fixes
         run: |
           cd openwrt
+          echo "=== Debug: actual directory listing ==="
+          pwd
+          ls -la files/etc/uci-defaults/ || echo "files/etc/uci-defaults/ NOT FOUND"
+          echo "=== End debug ==="
+
           echo "=== Checking critical packages ==="
           for opt in \
             CONFIG_PACKAGE_dnsmasq-full=y \
@@ -158,18 +186,28 @@ jobs:
               echo "MISSING: $opt"; exit 1
             fi
           done
+
           echo "=== Checking sing-box is disabled ==="
           if grep -q "^CONFIG_PACKAGE_sing-box=y" .config; then
             echo "ERROR: sing-box is enabled!"; exit 1
           else
             echo "OK: sing-box is not enabled"
           fi
-          echo "=== Checking no forced WAN DNS ==="
-          if grep -rq "network.wan.dns" files/etc/uci-defaults/ ; then
-            echo "ERROR: forced WAN DNS found!"; exit 1
+
+          echo "=== Checking default-settings-chn is disabled ==="
+          if grep -q "^CONFIG_PACKAGE_default-settings-chn=y" .config; then
+            echo "ERROR: default-settings-chn is enabled!"; exit 1
           else
-            echo "OK: no forced WAN DNS"
+            echo "OK: default-settings-chn is not enabled"
           fi
+
+          echo "=== Checking WAN DNS is set to 8.8.8.8 ==="
+          if grep -q "network.wan.dns='8.8.8.8'" files/etc/uci-defaults/99-custom-dns; then
+            echo "OK: WAN DNS set to 8.8.8.8"
+          else
+            echo "ERROR: WAN DNS not set!"; exit 1
+          fi
+
           echo "=== Checking LAN IP change is present ==="
           if grep -q "192.168.10.1" files/etc/uci-defaults/99-custom-lan; then
             echo "OK: LAN IP set to 192.168.10.1"
