@@ -74,14 +74,6 @@ jobs:
           exit 0
           EOF
 
-          cat << 'EOF' > openwrt/files/etc/uci-defaults/99-custom-dns
-          #!/bin/sh
-          uci set network.wan.peerdns='0'
-          uci set network.wan.dns='8.8.8.8'
-          uci commit network
-          exit 0
-          EOF
-
           cat << 'EOF' > openwrt/files/etc/uci-defaults/99-fix-passwall-fw4
           #!/bin/sh
 
@@ -199,13 +191,6 @@ jobs:
             echo "ERROR: default-settings-chn is enabled!"; exit 1
           else
             echo "OK: default-settings-chn is not enabled"
-          fi
-
-          echo "=== Checking WAN DNS is set to 8.8.8.8 ==="
-          if grep -q "network.wan.dns='8.8.8.8'" files/etc/uci-defaults/99-custom-dns; then
-            echo "OK: WAN DNS set to 8.8.8.8"
-          else
-            echo "ERROR: WAN DNS not set!"; exit 1
           fi
 
           echo "=== Checking LAN IP change is present ==="
