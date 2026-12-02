@@ -48,7 +48,7 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
-      - name: Add uci-defaults (Wi-Fi + LAN + WAN DNS + PassWall2 fixes)
+      - name: Add uci-defaults (Wi-Fi + LAN + PassWall2 fixes)
         run: |
           mkdir -p openwrt/files/etc/uci-defaults
 
@@ -96,7 +96,6 @@ jobs:
 
           chmod +x openwrt/files/etc/uci-defaults/99-custom-wifi
           chmod +x openwrt/files/etc/uci-defaults/99-custom-lan
-          chmod +x openwrt/files/etc/uci-defaults/99-custom-dns
           chmod +x openwrt/files/etc/uci-defaults/99-fix-passwall-fw4
 
       - name: Generate .config (25.12, EN only, custom version)
